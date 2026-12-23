@@ -26,6 +26,7 @@ fun AppNavigation(
 
     val gameViewModel: GameViewModel = viewModel()
     val gameState by gameViewModel.uiState.collectAsState()
+    val progressionState by gameViewModel.progressionState.collectAsState()
 
     NavHost(
         navController = navController,
@@ -116,7 +117,9 @@ fun AppNavigation(
                         Screen.MainMenu.route,
                         inclusive = false
                     )
-                }
+                },
+                progression = progressionState,
+                gameState = gameState
             )
         }
 

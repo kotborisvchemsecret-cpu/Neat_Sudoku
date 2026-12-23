@@ -1,18 +1,35 @@
+
 package com.example.neatsudoku.ui.viewmodel
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import com.example.neatsudoku.data.model.ProgressionData
 import com.example.neatsudoku.data.repository.GameProgressRepository
+import com.example.neatsudoku.data.repository.ProgressionRepository
 import com.example.neatsudoku.domain.model.Difficulty
+import com.example.neatsudoku.domain.service.ProgressionService
 import com.example.neatsudoku.domain.service.SudokuGameService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val gameService = SudokuGameService()
+
+    // Saves the current puzzle.
     private val progressRepository = GameProgressRepository(application)
+
+    // Saves overall player progression.
+    private val progressionRepository = ProgressionRepository(application)
+    private val progressionService = ProgressionService(progressionRepository)
+
+    private val _progressionState =
+        MutableStateFlow(progressionRepository.load())
+
+    val progressionState: StateFlow<ProgressionData> =
+        _progressionState.asStateFlow()
 
     private val _uiState = MutableStateFlow(
         progressRepository.load() ?: GameUiState()
@@ -31,14 +48,55 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         updateState(
             GameUiState(
                 game = game,
-                difficulty = difficulty
+                difficulty = difficulty,
+                gameId = UUID.randomUUID().toString(),
+                startedAtMillis = System.currentTimeMillis()
             )
         )
     }
 
     fun ensureGameExists() {
+        recoverPendingReward()
+
         if (_uiState.value.game == null) {
             startNewGame()
+        }
+    }
+
+    private fun completeGame(state: GameUiState) {
+        if (state.rewardClaimed) return
+
+        // Save the completed puzzle before awarding its reward.
+        updateState(state)
+
+        val elapsedSeconds =
+            ((System.currentTimeMillis() - state.startedAtMillis) / 1000L)
+                .coerceAtLeast(0L)
+
+        val result = progressionService.awardCompletedGame(
+            gameId = state.gameId,
+            difficulty = state.difficulty,
+            elapsedSeconds = elapsedSeconds,
+            usedPencilNotes = state.usedPencilNotes,
+            mistakes = state.mistakes
+        )
+
+        _progressionState.value = progressionRepository.load()
+
+        updateState(
+            state.copy(
+                rewardClaimed = true,
+                earnedXp = result.awardedXp,
+                xpReward = result.xpReward
+            )
+        )
+    }
+
+    private fun recoverPendingReward() {
+        val state = _uiState.value
+
+        if (state.isWon && !state.rewardClaimed) {
+            completeGame(state)
         }
     }
 
@@ -121,10 +179,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             updatedCells = updatedCells.mapIndexed { r, cells ->
                 cells.mapIndexed { c, currentCell ->
                     val isSameCell = r == row && c == column
-
                     val isSameRow = r == row
                     val isSameColumn = c == column
-
                     val isSameBox =
                         r / 3 == row / 3 &&
                                 c / 3 == column / 3
@@ -135,7 +191,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         (isSameRow || isSameColumn || isSameBox)
                     ) {
                         currentCell.copy(
-                            pencilMarks = currentCell.pencilMarks - updatedValue
+                            pencilMarks =
+                                currentCell.pencilMarks - updatedValue
                         )
                     } else {
                         currentCell
@@ -167,15 +224,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                             game.solution.cells[currentCell.row][currentCell.column].value
                 }
 
-        updateState(
-            state.copy(
-                game = game.copy(board = updatedBoard),
-                incorrectCells = updatedIncorrectCells,
-                mistakes = updatedMistakes,
-                isWon = isWon,
-                isGameOver = isGameOver
-            )
+        val addedPencilNote = state.isPencilMode &&
+                updatedCells[row][column].pencilMarks != cell.pencilMarks
+
+        val updatedState = state.copy(
+            game = game.copy(board = updatedBoard),
+            incorrectCells = updatedIncorrectCells,
+            mistakes = updatedMistakes,
+            isWon = isWon,
+            isGameOver = isGameOver,
+            usedPencilNotes = state.usedPencilNotes || addedPencilNote
         )
+
+        if (updatedState.isWon) {
+            completeGame(updatedState)
+        } else {
+            updateState(updatedState)
+        }
     }
 
     fun togglePencilMode() {

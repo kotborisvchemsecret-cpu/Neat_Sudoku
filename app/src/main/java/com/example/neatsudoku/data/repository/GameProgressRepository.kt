@@ -9,6 +9,7 @@ import com.example.neatsudoku.ui.viewmodel.GameUiState
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.core.content.edit
+import java.util.UUID
 
 class GameProgressRepository(context: Context) {
 
@@ -37,6 +38,11 @@ class GameProgressRepository(context: Context) {
             put("isWon", state.isWon)
             put("isGameOver", state.isGameOver)
             put("isPencilMode", state.isPencilMode)
+            put("gameId", state.gameId)
+            put("startedAtMillis", state.startedAtMillis)
+            put("usedPencilNotes", state.usedPencilNotes)
+            put("rewardClaimed", state.rewardClaimed)
+            put("earnedXp", state.earnedXp)
 
             put(
                 "selectedRow",
@@ -98,6 +104,17 @@ class GameProgressRepository(context: Context) {
                 isWon = json.optBoolean("isWon", false),
                 isGameOver = json.optBoolean("isGameOver", false),
                 isPencilMode = json.optBoolean("isPencilMode", false),
+                gameId = json.optString(
+                    "gameId",
+                    UUID.randomUUID().toString()
+                ),
+                startedAtMillis = json.optLong(
+                    "startedAtMillis",
+                    System.currentTimeMillis()
+                ),
+                usedPencilNotes = json.optBoolean("usedPencilNotes", false),
+                rewardClaimed = json.optBoolean("rewardClaimed", false),
+                earnedXp = json.optInt("earnedXp", 0),
                 selectedRow = if (json.isNull("selectedRow")) {
                     null
                 } else {
