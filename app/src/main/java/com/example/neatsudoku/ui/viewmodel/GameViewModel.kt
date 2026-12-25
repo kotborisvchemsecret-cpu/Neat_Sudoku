@@ -13,10 +13,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
+import com.example.neatsudoku.domain.service.GameTimer
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val gameService = SudokuGameService()
+    private val gameTimer = GameTimer()
 
     // Saves the current puzzle.
     private val progressRepository = GameProgressRepository(application)
@@ -37,6 +39,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
+    init {
+        gameTimer.restore(_uiState.value.accumulatedTimeMillis)
+    }
+
     private fun updateState(newState: GameUiState) {
         _uiState.value = newState
         progressRepository.save(newState)
@@ -44,6 +50,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startNewGame(difficulty: Difficulty = Difficulty.EASY) {
         val game = gameService.createNewGame(difficulty)
+
+        gameTimer.reset()
 
         updateState(
             GameUiState(
@@ -62,16 +70,44 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             startNewGame()
         }
     }
+    fun resumeTimer() {
+        val state = _uiState.value
+
+        if (state.game == null || state.isWon || state.isGameOver) return
+
+        gameTimer.resume()
+    }
+
+    fun pauseTimer() {
+        gameTimer.pause()
+
+        val state = _uiState.value
+
+        updateState(
+            state.copy(
+                accumulatedTimeMillis = gameTimer.elapsedTimeMillis(),
+                activeSessionStartedAtMillis = null
+            )
+        )
+    }
+
+    fun elapsedTimeMillis(): Long {
+        return gameTimer.elapsedTimeMillis()
+    }
 
     private fun completeGame(state: GameUiState) {
         if (state.rewardClaimed) return
 
-        // Save the completed puzzle before awarding its reward.
-        updateState(state)
+        gameTimer.pause()
 
-        val elapsedSeconds =
-            ((System.currentTimeMillis() - state.startedAtMillis) / 1000L)
-                .coerceAtLeast(0L)
+        val completedState = state.copy(
+            accumulatedTimeMillis = gameTimer.elapsedTimeMillis(),
+            activeSessionStartedAtMillis = null
+        )
+
+        updateState(completedState)
+
+        val elapsedSeconds = completedState.accumulatedTimeMillis / 1000L
 
         val result = progressionService.awardCompletedGame(
             gameId = state.gameId,
@@ -84,7 +120,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _progressionState.value = progressionRepository.load()
 
         updateState(
-            state.copy(
+            completedState.copy(
                 rewardClaimed = true,
                 earnedXp = result.awardedXp,
                 xpReward = result.xpReward
@@ -238,6 +274,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         if (updatedState.isWon) {
             completeGame(updatedState)
+        } else if (updatedState.isGameOver) {
+            gameTimer.pause()
+
+            updateState(
+                updatedState.copy(
+                    accumulatedTimeMillis = gameTimer.elapsedTimeMillis(),
+                    activeSessionStartedAtMillis = null
+                )
+            )
         } else {
             updateState(updatedState)
         }

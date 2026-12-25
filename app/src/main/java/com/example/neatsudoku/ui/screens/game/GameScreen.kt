@@ -40,6 +40,16 @@ import com.example.neatsudoku.domain.model.SudokuBoard
 import com.example.neatsudoku.ui.theme.LocalSudokuColors
 import com.example.neatsudoku.ui.theme.SudokuColors
 import com.example.neatsudoku.ui.viewmodel.GameViewModel
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
+import com.example.neatsudoku.domain.model.Difficulty
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.setValue
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun GameScreen(
@@ -57,6 +67,54 @@ fun GameScreen(
     )
 
     val uiState by viewModel.uiState.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var currentTime by remember {
+        mutableStateOf(viewModel.elapsedTimeMillis())
+    }
+
+    LaunchedEffect(uiState.gameId, uiState.isWon, uiState.isGameOver) {
+        while (!uiState.isWon && !uiState.isGameOver) {
+            currentTime = viewModel.elapsedTimeMillis()
+            delay(1000L.milliseconds)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, uiState.isWon, uiState.isGameOver) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> viewModel.resumeTimer()
+                Lifecycle.Event.ON_PAUSE -> viewModel.pauseTimer()
+                else -> Unit
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.pauseTimer()
+        }
+    }
+
+    val timeBonusTargetSeconds = when (uiState.difficulty) {
+        Difficulty.EASY -> 10 * 60L
+        Difficulty.MEDIUM -> 20 * 60L
+        Difficulty.HARD -> 30 * 60L
+        Difficulty.EXPERT -> 45 * 60L
+    }
+
+    val elapsedSeconds = currentTime / 1000L
+
+    val timerColor = if (elapsedSeconds < timeBonusTargetSeconds) {
+        playerNumberColor
+    } else {
+        sudokuColors.givenNumber
+    }
+
+    val timerText = "%02d:%02d".format(
+        elapsedSeconds / 60,
+        elapsedSeconds % 60
+    )
 
     LaunchedEffect(uiState.isWon) {
         if (uiState.isWon) {
@@ -119,6 +177,15 @@ fun GameScreen(
         Text(
             text = "Mistakes: ${uiState.mistakes}/${uiState.difficulty.allowedMistakes}",
             color = if (uiState.mistakes > 0) incorrectNumberColor else playerNumberColor
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Text(
+            text = timerText,
+            color = timerColor,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium
         )
 
         // Keep the grid close to the header.

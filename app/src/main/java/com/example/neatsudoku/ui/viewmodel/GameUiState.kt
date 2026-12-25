@@ -17,6 +17,8 @@ data class GameUiState(
     val isPencilMode: Boolean = false,
     val gameId: String = UUID.randomUUID().toString(),
     val startedAtMillis: Long = System.currentTimeMillis(),
+    val accumulatedTimeMillis: Long = 0L,
+    val activeSessionStartedAtMillis: Long? = null,
     val usedPencilNotes: Boolean = false,
     val rewardClaimed: Boolean = false,
     val earnedXp: Int = 0,

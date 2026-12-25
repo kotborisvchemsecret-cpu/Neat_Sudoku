@@ -40,6 +40,11 @@ class GameProgressRepository(context: Context) {
             put("isPencilMode", state.isPencilMode)
             put("gameId", state.gameId)
             put("startedAtMillis", state.startedAtMillis)
+            put("accumulatedTimeMillis", state.accumulatedTimeMillis)
+            put(
+                "activeSessionStartedAtMillis",
+                state.activeSessionStartedAtMillis ?: JSONObject.NULL
+            )
             put("usedPencilNotes", state.usedPencilNotes)
             put("rewardClaimed", state.rewardClaimed)
             put("earnedXp", state.earnedXp)
@@ -112,6 +117,13 @@ class GameProgressRepository(context: Context) {
                     "startedAtMillis",
                     System.currentTimeMillis()
                 ),
+                accumulatedTimeMillis = json.optLong("accumulatedTimeMillis", 0L),
+                activeSessionStartedAtMillis =
+                    if (json.isNull("activeSessionStartedAtMillis")) {
+                        null
+                    } else {
+                        json.getLong("activeSessionStartedAtMillis")
+                    },
                 usedPencilNotes = json.optBoolean("usedPencilNotes", false),
                 rewardClaimed = json.optBoolean("rewardClaimed", false),
                 earnedXp = json.optInt("earnedXp", 0),
