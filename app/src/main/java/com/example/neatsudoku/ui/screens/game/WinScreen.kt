@@ -1,21 +1,29 @@
+
 package com.example.neatsudoku.ui.screens.game
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.neatsudoku.data.model.ProgressionData
 import com.example.neatsudoku.domain.model.calculateLevelProgress
 import com.example.neatsudoku.ui.viewmodel.GameUiState
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun WinScreen(
@@ -28,8 +36,53 @@ fun WinScreen(
         onMainMenuClick()
     }
 
-    val levelProgress = calculateLevelProgress(progression.totalXp)
+    val startingXp = (progression.totalXp - gameState.earnedXp)
+        .coerceAtLeast(0)
+
+    val animatedXp = remember(gameState.gameId) {
+        Animatable(startingXp.toFloat())
+    }
+
+    var activeReward by remember(gameState.gameId) {
+        mutableStateOf<Pair<String, Int>?>(null)
+    }
+
     val reward = gameState.xpReward
+
+    val rewardSteps = if (reward != null) {
+        listOf(
+            "Puzzle completion" to reward.baseXp,
+            "Time bonus" to reward.timeBonusXp,
+            "No pencil notes" to reward.noNotesBonusXp,
+            "No mistakes" to reward.noMistakesBonusXp,
+            "First win today" to reward.firstWinBonusXp
+        ).filter { it.second > 0 }
+    } else {
+        emptyList()
+    }
+
+    LaunchedEffect(gameState.gameId) {
+        for (step in rewardSteps) {
+            activeReward = step
+
+            animatedXp.animateTo(
+                targetValue = animatedXp.value + step.second,
+                animationSpec = tween(durationMillis = 1000)
+            )
+
+            delay(400.milliseconds)
+            activeReward = null
+            delay(200.milliseconds)
+        }
+    }
+
+    val levelProgress = calculateLevelProgress(
+        animatedXp.value.roundToInt()
+    )
+
+    val progressFraction =
+        levelProgress.xpIntoLevel.toFloat() /
+                levelProgress.xpForNextLevel.toFloat()
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -52,42 +105,30 @@ fun WinScreen(
             style = MaterialTheme.typography.headlineLarge
         )
 
-        if (reward != null) {
-            Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-            Text("XP Breakdown", style = MaterialTheme.typography.titleMedium)
-
-            Text("Puzzle completion: +${reward.baseXp} XP")
-
-            if (reward.timeBonusXp > 0) {
-                Text("Time bonus: +${reward.timeBonusXp} XP")
-            }
-
-            if (reward.noNotesBonusXp > 0) {
-                Text("No pencil notes: +${reward.noNotesBonusXp} XP")
-            }
-
-            if (reward.noMistakesBonusXp > 0) {
-                Text("No mistakes: +${reward.noMistakesBonusXp} XP")
-            }
-
-            if (reward.firstWinBonusXp > 0) {
-                Text("First win today: +${reward.firstWinBonusXp} XP")
-            }
+        if (activeReward != null) {
+            Text(
+                text = "${activeReward!!.first}: +${activeReward!!.second} XP",
+                style = MaterialTheme.typography.titleMedium
+            )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         Text(
             text = "Level ${levelProgress.level}",
             style = MaterialTheme.typography.titleLarge
         )
 
-        Text("${levelProgress.xpIntoLevel} / ${levelProgress.xpForNextLevel} XP")
+        Spacer(modifier = Modifier.height(8.dp))
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text("Total XP: ${progression.totalXp}")
+        LinearProgressIndicator(
+            progress = { progressFraction },
+            modifier = Modifier.fillMaxWidth(0.75f),
+            gapSize = 0.dp,
+            drawStopIndicator = {}
+        )
 
         Spacer(modifier = Modifier.height(32.dp))
 
