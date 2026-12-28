@@ -1,5 +1,6 @@
 package com.example.neatsudoku.ui.screens.game
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +19,9 @@ fun GameOverScreen(
     onTryAgainClick: () -> Unit,
     onMainMenuClick: () -> Unit
 ) {
+    BackHandler {
+        onMainMenuClick()
+    }
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
