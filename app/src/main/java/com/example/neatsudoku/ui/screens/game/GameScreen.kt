@@ -97,10 +97,10 @@ fun GameScreen(
     }
 
     val timeBonusTargetSeconds = when (uiState.difficulty) {
-        Difficulty.EASY -> 10 * 60L
-        Difficulty.MEDIUM -> 20 * 60L
-        Difficulty.HARD -> 30 * 60L
-        Difficulty.EXPERT -> 45 * 60L
+        Difficulty.EASY -> 4 * 60L
+        Difficulty.MEDIUM -> 5 * 60L
+        Difficulty.HARD -> 6 * 60L
+        Difficulty.EXPERT -> 8 * 60L
     }
 
     val elapsedSeconds = currentTime / 1000L

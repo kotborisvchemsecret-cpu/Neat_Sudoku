@@ -3,6 +3,12 @@ package com.example.neatsudoku.domain.service
 import com.example.neatsudoku.data.model.GameReward
 import com.example.neatsudoku.data.model.RewardResult
 import com.example.neatsudoku.data.repository.ProgressionRepository
+import com.example.neatsudoku.domain.bonus.BonusCalculator
+import com.example.neatsudoku.domain.bonus.BonusContext
+import com.example.neatsudoku.domain.bonus.FirstWinOfDayBonus
+import com.example.neatsudoku.domain.bonus.NoMistakesBonus
+import com.example.neatsudoku.domain.bonus.NoNotesBonus
+import com.example.neatsudoku.domain.bonus.TimeBonus
 import com.example.neatsudoku.domain.model.Difficulty
 import com.example.neatsudoku.domain.model.XpReward
 import java.text.SimpleDateFormat
@@ -12,6 +18,15 @@ import java.util.Locale
 class ProgressionService(
     private val progressionRepository: ProgressionRepository
 ) {
+
+    private val bonusCalculator = BonusCalculator(
+        listOf(
+            TimeBonus(),
+            NoNotesBonus(),
+            NoMistakesBonus(),
+            FirstWinOfDayBonus()
+        )
+    )
 
     fun awardCompletedGame(
         gameId: String,
@@ -32,32 +47,27 @@ class ProgressionService(
             Difficulty.EXPERT -> 275
         }
 
-        val targetSeconds = when (difficulty) {
-            Difficulty.EASY -> 10 * 60L
-            Difficulty.MEDIUM -> 20 * 60L
-            Difficulty.HARD -> 30 * 60L
-            Difficulty.EXPERT -> 45 * 60L
-        }
+        val bonusContext = BonusContext(
+            difficulty = difficulty,
+            baseXp = baseXp,
+            elapsedSeconds = elapsedSeconds,
+            mistakes = mistakes,
+            usedPencilNotes = usedPencilNotes,
+            isFirstWinToday = progression.lastWinDate != today
+        )
 
-        val timeBonus = when {
-            elapsedSeconds < targetSeconds -> baseXp * 30 / 100
-            elapsedSeconds < targetSeconds * 3 / 2 -> baseXp * 15 / 100
-            else -> 0
-        }
-
-        val noNotesBonus = if (!usedPencilNotes) 25 else 0
-        val noMistakesBonus = if (mistakes == 0) 30 else 0
-
-        // The daily bonus is awarded only on the first win of the date.
-        val isFirstWinToday = progression.lastWinDate != today
-        val dailyBonus = if (isFirstWinToday) 50 else 0
+        val bonusAwards = bonusCalculator
+            .calculate(bonusContext)
+            .associate { (bonus, award) ->
+                bonus.id to award
+            }
 
         val xpReward = XpReward(
             baseXp = baseXp,
-            timeBonusXp = timeBonus,
-            noNotesBonusXp = noNotesBonus,
-            noMistakesBonusXp = noMistakesBonus,
-            firstWinBonusXp = dailyBonus,
+            timeBonusXp = bonusAwards["time_bonus"]?.xp ?: 0,
+            noNotesBonusXp = bonusAwards["no_notes"]?.xp ?: 0,
+            noMistakesBonusXp = bonusAwards["no_mistakes"]?.xp ?: 0,
+            firstWinBonusXp = bonusAwards["first_win_of_day"]?.xp ?: 0,
             elapsedSeconds = elapsedSeconds,
             newAchievements = emptySet()
         )
