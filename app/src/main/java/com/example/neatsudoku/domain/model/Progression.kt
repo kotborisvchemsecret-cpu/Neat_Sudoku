@@ -1,15 +1,13 @@
 package com.example.neatsudoku.domain.model
 
+import com.example.neatsudoku.domain.bonus.BonusAward
+
 data class XpReward(
     val baseXp: Int,
-    val timeBonusXp: Int,
-    val noNotesBonusXp: Int,
-    val noMistakesBonusXp: Int,
-    val firstWinBonusXp: Int,
+    val bonuses: List<BonusAward>,
     val elapsedSeconds: Long,
     val newAchievements: Set<String> = emptySet()
 ) {
     val totalXp: Int
-        get() = baseXp + timeBonusXp + noNotesBonusXp +
-                noMistakesBonusXp + firstWinBonusXp
+        get() = baseXp + bonuses.sumOf { it.xp }
 }

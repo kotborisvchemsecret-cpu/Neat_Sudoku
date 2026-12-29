@@ -8,5 +8,6 @@ data class BonusContext(
     val elapsedSeconds: Long,
     val mistakes: Int,
     val usedPencilNotes: Boolean,
-    val isFirstWinToday: Boolean
+    val isFirstWinToday: Boolean,
+    val currentWinStreak: Int
 )

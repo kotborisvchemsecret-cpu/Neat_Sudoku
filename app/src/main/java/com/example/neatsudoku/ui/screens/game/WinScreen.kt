@@ -50,13 +50,10 @@ fun WinScreen(
     val reward = gameState.xpReward
 
     val rewardSteps = if (reward != null) {
-        listOf(
-            "Puzzle completion" to reward.baseXp,
-            "Time bonus" to reward.timeBonusXp,
-            "No pencil notes" to reward.noNotesBonusXp,
-            "No mistakes" to reward.noMistakesBonusXp,
-            "First win today" to reward.firstWinBonusXp
-        ).filter { it.second > 0 }
+        listOf("Puzzle completion" to reward.baseXp) +
+                reward.bonuses.map { bonus ->
+                    bonus.displayName to bonus.xp
+                }
     } else {
         emptyList()
     }

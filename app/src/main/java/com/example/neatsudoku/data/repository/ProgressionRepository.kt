@@ -18,16 +18,17 @@ class ProgressionRepository(context: Context) {
             unlockedAchievements = preferences
                 .getStringSet(KEY_ACHIEVEMENTS, emptySet())
                 ?.toSet() ?: emptySet(),
-            lastWinDate = preferences.getString(KEY_LAST_WIN_DATE, null)
+            lastWinDate = preferences.getString(KEY_LAST_WIN_DATE, null),
+            currentWinStreak = preferences.getInt(KEY_CURRENT_WIN_STREAK, 0)
         )
     }
 
     /**
      * Persists a reward once per game ID.
-     * Calling this again for the same game will not award XP twice.
+     * Increments the win streak only for a newly processed game.
      */
     @Synchronized
-    fun addReward(reward: GameReward): RewardResult {
+    fun addReward(reward: GameReward, winDate: String): RewardResult {
         val processedGames = preferences
             .getStringSet(KEY_PROCESSED_GAMES, emptySet())
             ?.toMutableSet() ?: mutableSetOf()
@@ -52,18 +53,17 @@ class ProgressionRepository(context: Context) {
 
         val updatedXp = currentXp + reward.xp
 
-        val achievements = preferences
-            .getStringSet(KEY_ACHIEVEMENTS, emptySet())
-            ?.toMutableSet() ?: mutableSetOf()
+        val updatedWinStreak = (
+                preferences.getInt(KEY_CURRENT_WIN_STREAK, 0) + 1
+                ).coerceAtMost(10)
 
-        achievements.addAll(reward.achievementsUnlocked)
         processedGames.add(reward.gameId)
 
         preferences.edit {
             putInt(KEY_TOTAL_XP, updatedXp)
-            putStringSet(KEY_ACHIEVEMENTS, achievements)
             putStringSet(KEY_PROCESSED_GAMES, processedGames)
-            putString(KEY_LAST_WIN_DATE, reward.winDate)
+            putString(KEY_LAST_WIN_DATE, winDate)
+            putInt(KEY_CURRENT_WIN_STREAK, updatedWinStreak)
             putString(KEY_LAST_REWARD_GAME_ID, reward.gameId)
             putInt(KEY_LAST_REWARD_XP, reward.xp)
         }
@@ -75,11 +75,19 @@ class ProgressionRepository(context: Context) {
         )
     }
 
+    @Synchronized
+    fun resetWinStreak() {
+        preferences.edit {
+            putInt(KEY_CURRENT_WIN_STREAK, 0)
+        }
+    }
+
     companion object {
         private const val KEY_TOTAL_XP = "total_xp"
         private const val KEY_ACHIEVEMENTS = "achievements"
         private const val KEY_PROCESSED_GAMES = "processed_games"
         private const val KEY_LAST_WIN_DATE = "last_win_date"
+        private const val KEY_CURRENT_WIN_STREAK = "current_win_streak"
         private const val KEY_LAST_REWARD_GAME_ID = "last_reward_game_id"
         private const val KEY_LAST_REWARD_XP = "last_reward_xp"
     }

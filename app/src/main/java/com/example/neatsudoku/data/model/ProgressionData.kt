@@ -4,14 +4,13 @@ import com.example.neatsudoku.domain.model.XpReward
 data class ProgressionData(
     val totalXp: Int = 0,
     val unlockedAchievements: Set<String> = emptySet(),
-    val lastWinDate: String? = null
+    val lastWinDate: String? = null,
+    val currentWinStreak: Int = 0
 )
 
 data class GameReward(
     val gameId: String,
-    val xp: Int,
-    val achievementsUnlocked: Set<String>,
-    val winDate: String
+    val xp: Int
 )
 
 data class RewardResult(

@@ -5,10 +5,12 @@ import com.example.neatsudoku.data.model.RewardResult
 import com.example.neatsudoku.data.repository.ProgressionRepository
 import com.example.neatsudoku.domain.bonus.BonusCalculator
 import com.example.neatsudoku.domain.bonus.BonusContext
-import com.example.neatsudoku.domain.bonus.FirstWinOfDayBonus
+import com.example.neatsudoku.domain.bonus.DailyWinMultiplier
 import com.example.neatsudoku.domain.bonus.NoMistakesBonus
 import com.example.neatsudoku.domain.bonus.NoNotesBonus
 import com.example.neatsudoku.domain.bonus.TimeBonus
+import com.example.neatsudoku.domain.bonus.WinStreakMultiplier
+import com.example.neatsudoku.domain.bonus.XpMultiplierCalculator
 import com.example.neatsudoku.domain.model.Difficulty
 import com.example.neatsudoku.domain.model.XpReward
 import java.text.SimpleDateFormat
@@ -23,8 +25,14 @@ class ProgressionService(
         listOf(
             TimeBonus(),
             NoNotesBonus(),
-            NoMistakesBonus(),
-            FirstWinOfDayBonus()
+            NoMistakesBonus()
+        )
+    )
+
+    private val multiplierCalculator = XpMultiplierCalculator(
+        listOf(
+            WinStreakMultiplier(),
+            DailyWinMultiplier()
         )
     )
 
@@ -53,33 +61,33 @@ class ProgressionService(
             elapsedSeconds = elapsedSeconds,
             mistakes = mistakes,
             usedPencilNotes = usedPencilNotes,
-            isFirstWinToday = progression.lastWinDate != today
+            isFirstWinToday = progression.lastWinDate != today,
+            currentWinStreak = progression.currentWinStreak
         )
 
-        val bonusAwards = bonusCalculator
+        val ordinaryBonuses = bonusCalculator
             .calculate(bonusContext)
-            .associate { (bonus, award) ->
-                bonus.id to award
-            }
+            .map { it.second }
+
+        val subtotal = baseXp + ordinaryBonuses.sumOf { it.xp }
+
+        val multiplierBonuses = multiplierCalculator.calculate(
+            initialXp = subtotal,
+            context = bonusContext
+        )
 
         val xpReward = XpReward(
             baseXp = baseXp,
-            timeBonusXp = bonusAwards["time_bonus"]?.xp ?: 0,
-            noNotesBonusXp = bonusAwards["no_notes"]?.xp ?: 0,
-            noMistakesBonusXp = bonusAwards["no_mistakes"]?.xp ?: 0,
-            firstWinBonusXp = bonusAwards["first_win_of_day"]?.xp ?: 0,
-            elapsedSeconds = elapsedSeconds,
-            newAchievements = emptySet()
+            bonuses = ordinaryBonuses + multiplierBonuses,
+            elapsedSeconds = elapsedSeconds
         )
 
         val reward = GameReward(
             gameId = gameId,
-            xp = xpReward.totalXp,
-            achievementsUnlocked = emptySet(),
-            winDate = today
+            xp = xpReward.totalXp
         )
 
-        val result = progressionRepository.addReward(reward)
+        val result = progressionRepository.addReward(reward, today)
 
         return result.copy(xpReward = xpReward)
     }

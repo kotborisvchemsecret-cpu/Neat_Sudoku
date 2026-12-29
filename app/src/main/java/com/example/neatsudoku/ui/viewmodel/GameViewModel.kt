@@ -1,4 +1,3 @@
-
 package com.example.neatsudoku.ui.viewmodel
 
 import android.app.Application
@@ -70,6 +69,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             startNewGame()
         }
     }
+
     fun resumeTimer() {
         val state = _uiState.value
 
@@ -158,16 +158,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val game = state.game ?: return
 
-        if (state.isWon || state.isGameOver) return
+        // Check whether this move is allowed.
+        fun isMoveAllowed(): Boolean {
+            if (state.isWon || state.isGameOver) return false
+
+            val cell = game.board.cells[row][column]
+            val correctValue = game.solution.cells[row][column].value
+
+            if (cell.isGiven || cell.value == correctValue) return false
+
+            if ((row to column) in state.incorrectCells) {
+                if (state.isPencilMode || cell.value != value) return false
+            }
+
+            return true
+        }
+
+        if (!isMoveAllowed()) return
 
         val cell = game.board.cells[row][column]
         val correctValue = game.solution.cells[row][column].value
-
-        if (cell.isGiven || cell.value == correctValue) return
-
-        if ((row to column) in state.incorrectCells) {
-            if (state.isPencilMode || cell.value != value) return
-        }
 
         val updatedValue = if (
             !state.isPencilMode && cell.value == value
@@ -180,66 +190,72 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val isCorrect = updatedValue == null ||
                 updatedValue == correctValue
 
-        var updatedCells = game.board.cells.mapIndexed { r, cells ->
-            cells.mapIndexed { c, currentCell ->
-                if (r == row && c == column) {
-                    if (state.isPencilMode) {
-                        val marks = currentCell.pencilMarks.toMutableSet()
+        // Update the selected cell and its pencil marks.
+        fun updateSelectedCell(cells: List<List<com.example.neatsudoku.domain.model.SudokuCell>>) =
+            cells.mapIndexed { r, rowCells ->
+                rowCells.mapIndexed { c, currentCell ->
+                    if (r == row && c == column) {
+                        if (state.isPencilMode) {
+                            val marks = currentCell.pencilMarks.toMutableSet()
 
-                        if (value in marks) {
-                            marks.remove(value)
+                            if (value in marks) {
+                                marks.remove(value)
+                            } else {
+                                marks.add(value)
+                            }
+
+                            currentCell.copy(pencilMarks = marks)
                         } else {
-                            marks.add(value)
+                            currentCell.copy(
+                                value = updatedValue,
+                                pencilMarks = emptySet()
+                            )
                         }
-
-                        currentCell.copy(pencilMarks = marks)
                     } else {
-                        currentCell.copy(
-                            value = updatedValue,
-                            pencilMarks = emptySet()
-                        )
+                        currentCell
                     }
+                }
+            }
+
+        // Remove the entered number from notes in the same row, column and box.
+        fun removeRelatedPencilNotes(
+            cells: List<List<com.example.neatsudoku.domain.model.SudokuCell>>
+        ) = cells.mapIndexed { r, rowCells ->
+            rowCells.mapIndexed { c, currentCell ->
+                val isSameCell = r == row && c == column
+                val isSameRow = r == row
+                val isSameColumn = c == column
+                val isSameBox =
+                    r / 3 == row / 3 && c / 3 == column / 3
+
+                if (
+                    !isSameCell &&
+                    currentCell.value == null &&
+                    (isSameRow || isSameColumn || isSameBox)
+                ) {
+                    currentCell.copy(
+                        pencilMarks = currentCell.pencilMarks - updatedValue!!
+                    )
                 } else {
                     currentCell
                 }
             }
         }
 
-        // Remove the entered number from pencil notes in its
-        // row, column and 3x3 box.
+        var updatedCells = updateSelectedCell(game.board.cells)
+
         if (
             autoRemovePencilNotes &&
             !state.isPencilMode &&
             updatedValue != null
         ) {
-            updatedCells = updatedCells.mapIndexed { r, cells ->
-                cells.mapIndexed { c, currentCell ->
-                    val isSameCell = r == row && c == column
-                    val isSameRow = r == row
-                    val isSameColumn = c == column
-                    val isSameBox =
-                        r / 3 == row / 3 &&
-                                c / 3 == column / 3
-
-                    if (
-                        !isSameCell &&
-                        currentCell.value == null &&
-                        (isSameRow || isSameColumn || isSameBox)
-                    ) {
-                        currentCell.copy(
-                            pencilMarks =
-                                currentCell.pencilMarks - updatedValue
-                        )
-                    } else {
-                        currentCell
-                    }
-                }
-            }
+            updatedCells = removeRelatedPencilNotes(updatedCells)
         }
 
         val updatedBoard = game.board.copy(cells = updatedCells)
-        val updatedIncorrectCells = state.incorrectCells.toMutableSet()
 
+        // Update mistake tracking.
+        val updatedIncorrectCells = state.incorrectCells.toMutableSet()
         var updatedMistakes = state.mistakes
 
         if (!state.isPencilMode) {
@@ -254,6 +270,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val isGameOver =
             updatedMistakes > state.difficulty.allowedMistakes
 
+        // Check whether every cell matches the solution.
         val isWon = !isGameOver &&
                 updatedBoard.cells.flatten().all { currentCell ->
                     currentCell.value ==
@@ -272,19 +289,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             usedPencilNotes = state.usedPencilNotes || addedPencilNote
         )
 
-        if (updatedState.isWon) {
-            completeGame(updatedState)
-        } else if (updatedState.isGameOver) {
-            gameTimer.pause()
+        // Handle the result of the move.
+        when {
+            updatedState.isWon -> {
+                completeGame(updatedState)
+            }
 
-            updateState(
-                updatedState.copy(
-                    accumulatedTimeMillis = gameTimer.elapsedTimeMillis(),
-                    activeSessionStartedAtMillis = null
+            updatedState.isGameOver -> {
+                gameTimer.pause()
+                progressionRepository.resetWinStreak()
+
+                updateState(
+                    updatedState.copy(
+                        accumulatedTimeMillis = gameTimer.elapsedTimeMillis(),
+                        activeSessionStartedAtMillis = null
+                    )
                 )
-            )
-        } else {
-            updateState(updatedState)
+            }
+
+            else -> {
+                updateState(updatedState)
+            }
         }
     }
 
